@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { socket } from "./socket";
 import Canvas from "./Canvas";
 
-type Player = { id: string; name: string; score: number; guessed: boolean };
+type Player = { id: string; name: string; score: number; guessed: boolean; ready: boolean };
 type State = {
   roomId: string; you: string; hostId: string; phase: string; round: number;
   drawerId: string; players: Player[]; timeLeft: number; word: string; options: string[];
@@ -20,10 +20,10 @@ export default function App() {
   const [state, setState] = useState<State | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [time, setTime] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(location.search.includes("kicked") ? "The host removed you from the room." : "");
   const [name, setName] = useState("");
   const [code, setCode] = useState(new URLSearchParams(location.search).get("room") ?? "");
-  const [settings, setSettings] = useState({ maxPlayers: 8, rounds: 3, drawTime: 80, wordCount: 3, hints: 2, isPublic: false });
+  const [settings, setSettings] = useState({ maxPlayers: 8, rounds: 3, drawTime: 80, wordCount: 3, hints: 2, isPublic: false, wordMode: "normal", category: "all" });
   const [text, setText] = useState("");
   const chatEnd = useRef<HTMLDivElement>(null);
 
@@ -33,6 +33,7 @@ export default function App() {
     socket.on("chat", (m: Msg) => setMessages((all) => [...all.slice(-99), m]));
     socket.on("error_msg", setError);
     socket.on("disconnect", () => { setState(null); setMessages([]); setError("Disconnected. Please join again."); });
+    socket.on("kicked", () => location.assign("/?kicked=1"));
     return () => { socket.removeAllListeners(); };
   }, []);
   useEffect(() => { chatEnd.current?.scrollIntoView({ block: "nearest" }); }, [messages]);
@@ -54,6 +55,16 @@ export default function App() {
               onChange={(e) => setSettings({ ...settings, [key]: +e.target.value })} />
           </label>
         ))}
+        <label>Word mode
+          <select value={settings.wordMode} onChange={(e) => setSettings({ ...settings, wordMode: e.target.value })}>
+            <option value="normal">Normal</option><option value="hidden">Hidden</option>
+          </select>
+        </label>
+        <label>Category
+          <select value={settings.category} onChange={(e) => setSettings({ ...settings, category: e.target.value })}>
+            {["all", "animals", "food", "vehicles", "objects", "nature", "actions"].map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </label>
         <label>Public room
           <input type="checkbox" checked={settings.isPublic} onChange={(e) => setSettings({ ...settings, isPublic: e.target.checked })} />
         </label>
@@ -67,6 +78,9 @@ export default function App() {
   const isDrawer = state.you === state.drawerId;
   const drawer = state.players.find((p) => p.id === state.drawerId)?.name;
   const ranking = [...state.players].sort((a, b) => b.score - a.score);
+  const waiting = state.phase === "lobby" || state.phase === "gameOver";
+  const allReady = state.players.every((p) => p.id === state.hostId || p.ready);
+  const me = state.players.find((p) => p.id === state.you);
   const link = `${location.origin}/?room=${state.roomId}`;
   const winners = ranking.filter((p) => p.score === ranking[0]?.score).map((p) => p.name).join(", ");
 
@@ -84,6 +98,10 @@ export default function App() {
         {ranking.map((p) => (
           <div key={p.id} className={p.guessed ? "guessed" : ""}>
             {p.id === state.drawerId ? "✏️ " : ""}{p.name}{p.id === state.you ? " (you)" : ""} <b>{p.score}</b>
+            {waiting && p.id !== state.hostId && <span> {p.ready ? "✅ Ready" : "⏳"}</span>}
+            {isHost && p.id !== state.you && (
+              <button className="kick" onClick={() => socket.emit("kick", { playerId: p.id })}>Kick</button>
+            )}
           </div>
         ))}
       </aside>
@@ -93,10 +111,15 @@ export default function App() {
           <div className="panel">
             <h2>{state.phase === "lobby" ? "Lobby" : `Winner: ${winners} 🏆`}</h2>
             {isHost ? (
-              <button disabled={state.players.length < 2} onClick={() => socket.emit("start_game")}>
-                {state.players.length < 2 ? "Waiting for players..." : state.phase === "lobby" ? "Start game" : "Play again"}
+              <button disabled={state.players.length < 2 || !allReady} onClick={() => socket.emit("start_game")}>
+                {state.players.length < 2 ? "Waiting for players..." : !allReady ? "Waiting for everyone to be ready" : state.phase === "lobby" ? "Start game" : "Play again"}
               </button>
-            ) : <p>Waiting for host to start...</p>}
+            ) : (
+              <>
+                <button onClick={() => socket.emit("toggle_ready")}>{me?.ready ? "Not ready" : "I'm ready"}</button>
+                <p>Waiting for host to start...</p>
+              </>
+            )}
           </div>
         )}
         {state.phase === "choosing" && (

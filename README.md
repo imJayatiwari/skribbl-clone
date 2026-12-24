@@ -32,11 +32,14 @@ Undo and clear resend the stroke list. Late joiners receive the same list.
 Guess is trimmed and compared case-insensitively (exact match, no partial credit).
 Guesser gets 50 + up to 100 based on time left; drawer gets 25 per correct guess.
 
+## Room features
+Ready-up before start, Normal/Hidden word mode, word categories, host kick.
+
 ## Events
 Client to server: create_room, join_room, join_public, start_game, word_chosen, guess,
-draw_start, draw_move, draw_undo, canvas_clear.
-Server to client: state, time, chat, canvas, draw_start, draw_move, error_msg.
+draw_start, draw_move, draw_undo, canvas_clear, toggle_ready, kick.
+Server to client: state, time, chat, canvas, draw_start, draw_move, error_msg, kicked.
 (A single `state` event replaces separate round_start / round_end / game_over events.)
 
 ## Limitations
-Rooms live in memory (lost on restart). No reconnect, kick/ban or custom words.
+Rooms live in memory (lost on restart). No reconnect, ban, votekick or custom words.

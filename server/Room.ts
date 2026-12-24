@@ -1,11 +1,12 @@
 import type { Server } from "socket.io";
-import { WORDS } from "./words";
+import { ALL_WORDS, CATEGORIES } from "./words";
 
 export interface Settings {
   maxPlayers: number; rounds: number; drawTime: number;
   wordCount: number; hints: number; isPublic: boolean;
+  wordMode: "normal" | "hidden"; category: string;
 }
-export interface Player { id: string; name: string; score: number; guessed: boolean; }
+export interface Player { id: string; name: string; score: number; guessed: boolean; ready: boolean; }
 export interface Stroke { color: string; size: number; points: { x: number; y: number }[]; }
 type Phase = "lobby" | "choosing" | "drawing" | "roundEnd" | "gameOver";
 
@@ -21,6 +22,8 @@ export const parseSettings = (s: Partial<Settings> = {}): Settings => ({
   wordCount: clamp(s.wordCount, 1, 5, 3),
   hints: clamp(s.hints, 0, 5, 2),
   isPublic: Boolean(s.isPublic),
+  wordMode: s.wordMode === "hidden" ? "hidden" : "normal",
+  category: s.category && Object.hasOwn(CATEGORIES, s.category) ? s.category : "all",
 });
 
 export class Room {
@@ -44,7 +47,7 @@ export class Room {
   get inLobby() { return this.phase === "lobby"; }
 
   add(id: string, name: string) {
-    this.players.push({ id, name, score: 0, guessed: false });
+    this.players.push({ id, name, score: 0, guessed: false, ready: false });
     this.system(`${name} joined`);
     this.sync();
     this.io.to(id).emit("canvas", this.strokes);
@@ -67,10 +70,18 @@ export class Room {
   start(id: string) {
     if (id !== this.hostId || this.players.length < 2) return;
     if (this.phase !== "lobby" && this.phase !== "gameOver") return;
+    if (!this.players.slice(1).every((p) => p.ready)) return;
     this.players.forEach((p) => (p.score = 0));
     this.round = 1;
     this.queue = this.players.map((p) => p.id);
     this.nextTurn();
+  }
+
+  toggleReady(id: string) {
+    const p = this.players.find((x) => x.id === id);
+    if (!p || (this.phase !== "lobby" && this.phase !== "gameOver")) return;
+    p.ready = !p.ready;
+    this.sync();
   }
 
   private nextTurn() {
@@ -86,7 +97,7 @@ export class Room {
     this.strokes = [];
     this.revealed.clear();
     this.players.forEach((p) => (p.guessed = false));
-    this.options = [...WORDS].sort(() => Math.random() - 0.5).slice(0, this.settings.wordCount);
+    this.options = [...(CATEGORIES[this.settings.category] ?? ALL_WORDS)].sort(() => Math.random() - 0.5).slice(0, this.settings.wordCount);
     this.timeLeft = 15;
     this.io.to(this.id).emit("canvas", []);
     this.sync();
@@ -113,7 +124,8 @@ export class Room {
   }
 
   private maybeHint() {
-    const { hints, drawTime } = this.settings;
+    const { hints, drawTime, wordMode } = this.settings;
+    if (wordMode === "hidden") return;
     const hidden = [...this.word].map((_, i) => i).filter((i) => !this.revealed.has(i));
     const due = Math.floor(((drawTime - this.timeLeft) / drawTime) * (hints + 1));
     if (this.revealed.size < Math.min(due, hints) && hidden.length > 1) {
@@ -123,6 +135,7 @@ export class Room {
   }
 
   private mask() {
+    if (this.settings.wordMode === "hidden") return "Hidden word";
     return [...this.word].map((c, i) => (this.revealed.has(i) ? c : "_")).join(" ");
   }
 
@@ -170,6 +183,7 @@ export class Room {
     this.stopTimers();
     this.phase = "gameOver";
     this.drawerId = "";
+    this.players.forEach((p) => (p.ready = false));
     this.sync();
   }
 

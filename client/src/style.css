@@ -23,3 +23,4 @@ canvas { width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 8px;
 .log .system { color: #6b7686; } .log .correct { color: #2e7d32; font-weight: 600; } .log .private { color: #7b1fa2; }
 .chat form { display: flex; gap: 6px; } .chat input { flex: 1; min-width: 0; }
 @media (max-width: 850px) { .game { grid-template-columns: 1fr; } section { order: -1; } header { order: -2; } .chat { height: 300px; } }
+.kick { padding: 2px 8px; margin-left: 8px; background: #c62828; font-size: 13px; }

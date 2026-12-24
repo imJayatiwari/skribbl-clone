@@ -50,6 +50,14 @@ io.on("connection", (socket) => {
   });
 
   socket.on("start_game", () => room?.start(socket.id));
+  socket.on("toggle_ready", () => room?.toggleReady(socket.id));
+  socket.on("kick", (d) => {
+    if (!room || socket.id !== room.hostId || d?.playerId === socket.id) return;
+    if (!room.players.some((p) => p.id === d?.playerId)) return;
+    const target = io.sockets.sockets.get(d.playerId);
+    target?.emit("kicked");
+    target?.disconnect(true);
+  });
   socket.on("word_chosen", (d) => room?.choose(socket.id, d?.word));
   socket.on("guess", (d) => room?.message(socket.id, d?.text));
   socket.on("draw_start", (d) => room?.drawStart(socket.id, d));

@@ -12,7 +12,7 @@ const next = <T = any>(s: Socket, ev: string, ok: (d: T) => boolean = () => true
 
 const a = io(URL), b = io(URL);
 let p = next(a, "state");
-a.emit("create_room", { hostName: "A", settings: { rounds: 2 } });
+a.emit("create_room", { hostName: "A", settings: { rounds: 2, category: "animals" } });
 const { roomId } = await p;
 
 p = next(a, "state", (s: any) => s.players.length === 2);
@@ -21,6 +21,9 @@ await p;
 
 const choosing = next(a, "state", (s: any) => s.phase === "choosing");
 const bView = next(b, "state", (s: any) => s.phase === "choosing");
+const ready = next(a, "state", (s: any) => s.players[1].ready);
+b.emit("toggle_ready");
+await ready;
 a.emit("start_game");
 const word = (await choosing).options[0];
 assert.equal((await bView).options.length, 0, "guesser must not see options");
@@ -39,6 +42,27 @@ assert.ok((await scored).players.every((x: any) => x.score > 0), "both score");
 
 const second = await next(b, "state", (s: any) => s.phase === "choosing");
 assert.equal(second.drawerId, b.id, "turn rotates");
+
+// hidden mode + kick
+const h = io(URL), g = io(URL);
+p = next(h, "state");
+h.emit("create_room", { hostName: "H", settings: { wordMode: "hidden" } });
+const room2 = (await p).roomId;
+p = next(h, "state", (s: any) => s.players.length === 2);
+g.emit("join_room", { roomId: room2, playerName: "G" });
+await p;
+p = next(h, "state", (s: any) => s.players[1].ready);
+g.emit("toggle_ready");
+await p;
+p = next(h, "state", (s: any) => s.phase === "choosing");
+const gDraw = next(g, "state", (s: any) => s.phase === "drawing");
+h.emit("start_game");
+h.emit("word_chosen", { word: (await p).options[0] });
+assert.equal((await gDraw).word, "Hidden word");
+const kicked = next(g, "kicked");
+h.emit("kick", { playerId: g.id });
+await kicked;
+h.close(); g.close();
 
 console.log("SMOKE TEST PASSED");
 a.close(); b.close(); process.exit(0);
