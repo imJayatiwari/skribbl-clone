@@ -24,3 +24,6 @@ canvas { width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 8px;
 .chat form { display: flex; gap: 6px; } .chat input { flex: 1; min-width: 0; }
 @media (max-width: 850px) { .game { grid-template-columns: 1fr; } section { order: -1; } header { order: -2; } .chat { height: 300px; } }
 .kick { padding: 2px 8px; margin-left: 8px; background: #c62828; font-size: 13px; }
+.avatars { display: flex; flex-wrap: wrap; gap: 6px; }
+.avatars button { background: #fff; border: 1px solid #b8c2d1; font-size: 22px; }
+.avatars button.on { outline: 3px solid #2f6fed; }

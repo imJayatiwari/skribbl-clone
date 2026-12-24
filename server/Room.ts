@@ -6,8 +6,9 @@ export interface Settings {
   wordCount: number; hints: number; isPublic: boolean;
   wordMode: "normal" | "hidden"; category: string;
 }
-export interface Player { id: string; name: string; score: number; guessed: boolean; ready: boolean; }
+export interface Player { id: string; name: string; score: number; guessed: boolean; ready: boolean; avatar: string; votes: string[]; }
 export interface Stroke { color: string; size: number; points: { x: number; y: number }[]; }
+const AVATARS = ["🐱","🐶","🦊","🐼","🐸","🦁","🐵","🐧"];
 type Phase = "lobby" | "choosing" | "drawing" | "roundEnd" | "gameOver";
 
 const clamp = (v: unknown, min: number, max: number, def: number) => {
@@ -46,8 +47,9 @@ export class Room {
   get isJoinable() { return this.players.length < this.settings.maxPlayers; }
   get inLobby() { return this.phase === "lobby"; }
 
-  add(id: string, name: string) {
-    this.players.push({ id, name, score: 0, guessed: false, ready: false });
+  add(id: string, name: string, avatar?: unknown) {
+    this.players.push({ id, name, score: 0, guessed: false, ready: false, votes: [],
+      avatar: AVATARS.includes(String(avatar)) ? String(avatar) : AVATARS[0] });
     this.system(`${name} joined`);
     this.sync();
     this.io.to(id).emit("canvas", this.strokes);
@@ -58,6 +60,7 @@ export class Room {
     if (!p) return;
     this.players = this.players.filter((x) => x.id !== id);
     this.queue = this.queue.filter((x) => x !== id);
+    this.players.forEach((x) => (x.votes = x.votes.filter((v) => v !== id)));
     this.system(`${p.name} left`);
     if (!this.players.length) return this.stopTimers();
     const playing = this.phase !== "lobby" && this.phase !== "gameOver";
@@ -82,6 +85,19 @@ export class Room {
     if (!p || (this.phase !== "lobby" && this.phase !== "gameOver")) return;
     p.ready = !p.ready;
     this.sync();
+  }
+
+  // Returns true when more than half of the other players have voted
+  voteKick(voterId: string, targetId: string) {
+    const voter = this.players.find((p) => p.id === voterId);
+    const target = this.players.find((p) => p.id === targetId);
+    if (!voter || !target || voter === target || targetId === this.hostId) return false;
+    if (this.players.length < 3 || target.votes.includes(voterId)) return false;
+    target.votes.push(voterId);
+    const needed = Math.floor((this.players.length - 1) / 2) + 1;
+    this.system(`${voter.name} voted to kick ${target.name} (${target.votes.length}/${needed})`);
+    this.sync();
+    return target.votes.length >= needed;
   }
 
   private nextTurn() {

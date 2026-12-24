@@ -64,5 +64,24 @@ h.emit("kick", { playerId: g.id });
 await kicked;
 h.close(); g.close();
 
+// votekick: needs 2 of the other 2 players
+const [x, y, z] = [io(URL), io(URL), io(URL)];
+p = next(x, "state");
+x.emit("create_room", { hostName: "X", avatar: "🦊" });
+const s3 = await p;
+assert.equal(s3.players[0].avatar, "🦊");
+for (const [sock, name, n] of [[y, "Y", 2], [z, "Z", 3]] as const) {
+  p = next(x, "state", (s: any) => s.players.length === n);
+  sock.emit("join_room", { roomId: s3.roomId, playerName: name });
+  await p;
+}
+p = next(x, "state", (s: any) => s.players[2].votes.length === 1);
+y.emit("vote_kick", { playerId: z.id });
+await p;
+const out = next(z, "kicked");
+x.emit("vote_kick", { playerId: z.id });
+await out;
+x.close(); y.close(); z.close();
+
 console.log("SMOKE TEST PASSED");
 a.close(); b.close(); process.exit(0);
