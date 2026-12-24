@@ -1,6 +1,6 @@
 # Scribble Game (skribbl.io clone)
 
-**Live URL:** https://skribbl-clone-o25b.onrender.com
+**Live URL:** https://skribbl-clone-o25b.onrender.com/
 
 ## Run locally (Node 20+)
     npm install
